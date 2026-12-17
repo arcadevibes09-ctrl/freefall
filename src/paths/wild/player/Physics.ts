@@ -71,6 +71,8 @@ export class PlayerPhysics {
   private slideGraceT = 0;
   private stumbleGraceT = 0;
   private cliffGraceT = 0;
+  private manualSteerLockT = 0;
+  private missedTurnT = 0;
 
   private currentMaxYaw = cfg.maxCarveRad;
   private pathLocked = true;
@@ -118,6 +120,8 @@ export class PlayerPhysics {
     this.slideGraceT = 0;
     this.stumbleGraceT = 0;
     this.cliffGraceT = 0;
+    this.manualSteerLockT = 0;
+    this.missedTurnT = 0;
     this.bounceShake = 0;
     this.distance = 0;
     this.slope = s.slope;
@@ -168,12 +172,6 @@ export class PlayerPhysics {
     };
   }
 
-  /**
-   * 3-heart hit handler:
-   * - 1st & 2nd mistakes drain a heart, drop speed back toward slow start, recover cleanly onto trail,
-   *   and let speed climb back up to max speed.
-   * - 3rd mistake triggers full human fall / plunge death.
-   */
   private handleHazardHit(kind: DeathKind, reason: string, pushX = 0, pushZ = 0, waterY = 0) {
     if (this.dying || this.dead || this.invulnT > 0) return;
 
@@ -184,28 +182,32 @@ export class PlayerPhysics {
       return;
     }
 
-    // Survivable mistake: slow down, grant brief recovery invulnerability, and recover onto path
     this.justHit = true;
     this.lastHitWater = kind === 'pit';
     this.invulnT = 1.85;
     this.stumbleGraceT = 1.4;
     this.cliffGraceT = 0;
+    this.manualSteerLockT = 0;
+    this.missedTurnT = 0;
     this.bounceShake = 0.62;
 
-    // Slow down sharply and pull ramp back so speed climbs back smoothly to max
     this.speed = Math.max(cfg.minSpeed, this.speed * 0.52);
     this.rampDistProgress = Math.max(0, this.rampDistProgress * 0.30);
 
     const np = queryNearestPath(this.x, this.z, this.pathS);
     if (kind === 'cliff' || kind === 'pit') {
-      // Pull safely back onto trail center and lock into the curve
       const ahead = samplePathAtArc(np.s + 2.2);
+      if (ahead.isSwitchback) {
+        this.currentMaxYaw = Math.max(this.currentMaxYaw, cfg.switchbackCarveRad);
+      }
       this.x = ahead.x;
       this.z = ahead.z;
       this.y = sampleMountain(this.x, this.z).y + (kind === 'pit' ? 0.35 : 0.05);
       this.targetYaw = THREE.MathUtils.clamp(ahead.yaw, -this.currentMaxYaw, this.currentMaxYaw);
+      this.yaw = this.targetYaw;
+      this.yawVel = 0;
       this.pathLocked = true;
-      this.confirmedUntilS = Math.max(this.confirmedUntilS, np.s + 12);
+      this.confirmedUntilS = Math.max(this.confirmedUntilS, np.s + 10);
       this.recenterBoostT = 1.6;
       this.dodgeOffset = 0;
       this.dodgeTimer = 0;
@@ -222,7 +224,6 @@ export class PlayerPhysics {
       this.slideT = Math.max(this.slideT, 0.55);
       this.slideGraceT = 0.45;
     } else {
-      // Impact: push gently toward trail center
       this.x += (np.x - this.x) * 0.55;
       this.z += (np.z - this.z) * 0.55;
       this.pathLocked = true;
@@ -362,71 +363,105 @@ export class PlayerPhysics {
     const signYaw = -dir;
     const np = queryNearestPath(this.x, this.z, this.pathS);
 
-    // Wrong swipe directly into a sharp approaching turn -> survivable turn stumble (drains 1 heart & slows down)
+    // Wrong swipe directly opposite an upcoming sharp turn -> lose a heart / die on 3rd
     if (this.upcomingTurnDir !== 0 && dir === -this.upcomingTurnDir && np.s >= this.confirmedUntilS) {
       this.handleHazardHit('cliff', 'WRONG TURN OFF TRAIL');
       return;
     }
 
-    // 1. Confirm approaching bend/switchback and let smooth look-ahead steering glide cleanly around the curve
-    if (np.dist < WORLD.trailHalfWidth + 6.0) {
+    // 1. Valid turn ahead: keep helpful auto-correct & smooth trail centering
+    if (np.dist < WORLD.trailHalfWidth + 5.5) {
       let bestDelta = 0;
-      let bestS = np.s + 10;
+      let bestS = np.s + 6;
       let hasSwitchback = np.isSwitchback;
 
-      for (let ds = 3; ds <= 22; ds += 2) {
+      for (let ds = 2; ds <= 16; ds += 2) {
         const ahead = samplePathAtArc(np.s + ds);
         if (ahead.isSwitchback) hasSwitchback = true;
-        const delta = wrapAngle(ahead.yaw - this.yaw) * signYaw;
+        // Compare against the path's own heading so straight cliffs don't swallow bad swipes
+        const delta = wrapAngle(ahead.yaw - np.yaw) * signYaw;
         if (delta > bestDelta) {
           bestDelta = delta;
           bestS = np.s + ds;
         }
       }
 
-      if (bestDelta > 0.28 || this.upcomingTurnDir === dir) {
+      if (this.upcomingTurnDir === dir || bestDelta > 0.40) {
         if (hasSwitchback) {
           this.currentMaxYaw = Math.max(this.currentMaxYaw, cfg.switchbackCarveRad);
         }
         this.pathLocked = true;
+        this.manualSteerLockT = 0;
+        this.missedTurnT = 0;
         this.cliffGraceT = 0;
-        this.confirmedUntilS = Math.max(this.confirmedUntilS, bestS + 8);
+        this.confirmedUntilS = Math.max(this.confirmedUntilS, bestS + 2.5);
         this.dodgeOffset = 0;
         this.dodgeTimer = 0;
-        this.recenterBoostT = 1.35;
+        this.recenterBoostT = 1.6;
         this.upcomingTurnDir = 0;
-        // Notice: we do NOT snap targetYaw straight to the far apex yaw —
-        // step() smoothly tracks samplePathAtArc(np.s + lookArc) so the camera curves naturally!
         return;
       }
     }
 
-    // 2. If off-trail and swiping back toward the footpath, pull back onto the trail
-    if (!this.pathLocked || np.dist > WORLD.trailHalfWidth + 1.1) {
+    // 2. If currently off-trail: swiping back toward the trail auto-corrects you onto it;
+    //    swiping further out pushes you over the cliffside
+    if (!this.pathLocked || np.dist > WORLD.trailHalfWidth + 1.0) {
       const toPathX = np.x - this.x;
       const toPathZ = np.z - this.z;
       const rx = Math.cos(this.yaw);
       const rz = -Math.sin(this.yaw);
       const pathSide = toPathX * rx + toPathZ * rz;
-      if ((pathSide > 0 && dir > 0) || (pathSide < 0 && dir < 0)) {
+      const yawErr = wrapAngle(np.yaw - this.yaw);
+
+      if (
+        (pathSide > 0.08 && dir > 0) ||
+        (pathSide < -0.08 && dir < 0) ||
+        (Math.abs(pathSide) <= 0.08 && yawErr * signYaw > 0.12)
+      ) {
         this.pathLocked = true;
+        this.manualSteerLockT = 0;
+        this.missedTurnT = 0;
         this.cliffGraceT = 0;
-        this.recenterBoostT = 1.5;
+        this.recenterBoostT = 1.6;
         this.dodgeOffset = 0;
         this.dodgeTimer = 0;
         return;
       }
-      this.targetYaw = THREE.MathUtils.clamp(
-        this.targetYaw + signYaw * cfg.swipeTurnStep,
-        -this.currentMaxYaw,
-        this.currentMaxYaw,
+
+      this.pathLocked = false;
+      this.manualSteerLockT = 2.0;
+      this.recenterBoostT = 0;
+      this.targetYaw = np.yaw + THREE.MathUtils.clamp(
+        wrapAngle(this.yaw - np.yaw) + signYaw * Math.max(cfg.swipeTurnStep, 0.95),
+        -1.35,
+        1.35,
       );
       return;
     }
 
-    // 3. On a straightaway: dodge laterally around water pits
-    this.dodgeOffset = THREE.MathUtils.clamp(this.dodgeOffset + dir * 1.25, -1.55, 1.55);
-    this.dodgeTimer = 1.45;
+    // 3. On a straightaway: only allow lateral dodge when a water pit is directly blocking ahead
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    const { pit: pitAhead, dist: pitAheadDist } = queryNearestPit(this.x + fx * 5.5, this.z + fz * 5.5);
+    if (pitAhead && pitAheadDist < pitAhead.radius + 1.8 && Math.abs(this.dodgeOffset) < 0.5) {
+      this.dodgeOffset = THREE.MathUtils.clamp(this.dodgeOffset + dir * 1.25, -1.45, 1.45);
+      this.dodgeTimer = 1.35;
+      return;
+    }
+
+    // 4. Swiping left/right on a straight section with NO turn & NO pit -> turn OFF auto-correct and steer off the cliff
+    this.pathLocked = false;
+    this.manualSteerLockT = 2.0;
+    this.recenterBoostT = 0;
+    this.missedTurnT = 0;
+    this.dodgeOffset = 0;
+    this.dodgeTimer = 0;
+    this.upcomingTurnDir = 0;
+    this.targetYaw = np.yaw + THREE.MathUtils.clamp(
+      wrapAngle(this.yaw - np.yaw) + signYaw * Math.max(cfg.swipeTurnStep, 0.95),
+      -1.35,
+      1.35,
+    );
   }
 
   jump() {
@@ -469,7 +504,12 @@ export class PlayerPhysics {
   }
 
   private scanUpcomingTurn(np: ReturnType<typeof queryNearestPath>) {
-    if (np.s < this.confirmedUntilS || np.dist > WORLD.trailHalfWidth + 4.5) {
+    if (
+      this.invulnT > 0 ||
+      this.manualSteerLockT > 0 ||
+      np.s < this.confirmedUntilS ||
+      np.dist > WORLD.trailHalfWidth + 4.5
+    ) {
       this.upcomingTurnDir = 0;
       this.upcomingTurnDeg = 0;
       return;
@@ -479,7 +519,7 @@ export class PlayerPhysics {
     let maxSignedDelta = 0;
     let nearApexDist = 99;
 
-    for (let ds = 3; ds <= lookMax; ds += 2) {
+    for (let ds = 1; ds <= lookMax; ds += 1) {
       const ahead = samplePathAtArc(np.s + ds);
       const dYaw = wrapAngle(ahead.yaw - this.yaw);
       if (Math.abs(dYaw) > Math.abs(maxSignedDelta)) {
@@ -493,8 +533,16 @@ export class PlayerPhysics {
       this.upcomingTurnDir = maxSignedDelta > 0 ? -1 : 1;
       this.upcomingTurnDeg = Math.round((Math.abs(maxSignedDelta) * 180) / Math.PI);
 
-      if (nearApexDist <= 2 && Math.abs(wrapAngle(np.yaw - this.yaw)) > 0.82) {
+      // Once the bend actually reaches the player without a swipe, release auto-correct & begin missed-turn fall
+      const angleFromPath = Math.abs(wrapAngle(np.yaw - this.yaw));
+      if (
+        (nearApexDist <= 6 && angleFromPath > 0.28) ||
+        angleFromPath > 0.45 ||
+        np.dist > WORLD.trailHalfWidth + 0.40
+      ) {
         this.pathLocked = false;
+        if (this.missedTurnT === 0) this.missedTurnT = 0.01;
+        this.recenterBoostT = 0;
       }
     } else {
       this.upcomingTurnDir = 0;
@@ -514,6 +562,8 @@ export class PlayerPhysics {
     if (this.dead) return;
 
     if (this.invulnT > 0) this.invulnT = Math.max(0, this.invulnT - dt);
+    if (this.manualSteerLockT > 0) this.manualSteerLockT = Math.max(0, this.manualSteerLockT - dt);
+    if (this.missedTurnT > 0) this.missedTurnT += dt;
 
     const np = queryNearestPath(this.x, this.z, this.pathS);
     this.pathS = np.s;
@@ -533,7 +583,14 @@ export class PlayerPhysics {
       this.dodgeOffset *= Math.exp(-dt * 4.0);
     }
 
-    if (!this.pathLocked && np.dist < WORLD.trailHalfWidth + 1.0 && Math.abs(wrapAngle(np.yaw - this.yaw)) < 0.70) {
+    // Small automatic recovery only when NOT manually steering into a cliff or missing a turn
+    if (
+      this.manualSteerLockT <= 0 &&
+      this.missedTurnT <= 0 &&
+      !this.pathLocked &&
+      np.dist < WORLD.trailHalfWidth + 0.8 &&
+      Math.abs(wrapAngle(np.yaw - this.yaw)) < 0.55
+    ) {
       this.pathLocked = true;
       this.cliffGraceT = 0;
       this.recenterBoostT = 1.0;
@@ -541,29 +598,32 @@ export class PlayerPhysics {
 
     this.scanUpcomingTurn(np);
 
-    if (this.pathLocked) {
-      const waitingOnSharpTurn = this.upcomingTurnDir !== 0 && np.s >= this.confirmedUntilS;
-      if (!waitingOnSharpTurn) {
-        const lookArc = this.inSwitchback ? 5.2 : 6.8;
-        const goal = samplePathAtArc(np.s + lookArc);
-        const gx = goal.x + Math.cos(goal.yaw) * this.dodgeOffset;
-        const gz = goal.z - Math.sin(goal.yaw) * this.dodgeOffset;
-        const followYaw = Math.atan2(-(gx - this.x), -(gz - this.z));
-        this.targetYaw = THREE.MathUtils.clamp(followYaw, -this.currentMaxYaw, this.currentMaxYaw);
-      }
-    } else {
+    const waitingOnSharpTurn = this.upcomingTurnDir !== 0 && np.s >= this.confirmedUntilS;
+    if (this.pathLocked && !waitingOnSharpTurn) {
+      const lookArc = this.inSwitchback ? 5.2 : 6.8;
+      const goal = samplePathAtArc(np.s + lookArc);
+      const gx = goal.x + Math.cos(goal.yaw) * this.dodgeOffset;
+      const gz = goal.z - Math.sin(goal.yaw) * this.dodgeOffset;
+      const followYaw = Math.atan2(-(gx - this.x), -(gz - this.z));
+      this.targetYaw = THREE.MathUtils.clamp(followYaw, -this.currentMaxYaw, this.currentMaxYaw);
+    } else if (this.pathLocked) {
       this.targetYaw = THREE.MathUtils.clamp(this.targetYaw, -this.currentMaxYaw, this.currentMaxYaw);
     }
 
-    // Smooth exponential steering (zero abrupt yaw-velocity spikes or camera snaps!)
     const prevYaw = this.yaw;
-    const rate = this.inSwitchback ? cfg.switchbackTurnSpeed : cfg.turnSpeed;
+    const rate = (!this.pathLocked && this.manualSteerLockT > 0)
+      ? Math.max(cfg.turnSpeed, 9.5)
+      : (this.inSwitchback ? cfg.switchbackTurnSpeed : cfg.turnSpeed);
     const dYaw = wrapAngle(this.targetYaw - this.yaw);
-    this.yaw = THREE.MathUtils.clamp(
-      this.yaw + dYaw * (1 - Math.exp(-rate * dt)),
-      -this.currentMaxYaw,
-      this.currentMaxYaw,
-    );
+    if (this.pathLocked) {
+      this.yaw = THREE.MathUtils.clamp(
+        this.yaw + dYaw * (1 - Math.exp(-rate * dt)),
+        -this.currentMaxYaw,
+        this.currentMaxYaw,
+      );
+    } else {
+      this.yaw = this.yaw + dYaw * (1 - Math.exp(-rate * dt));
+    }
     const instYawVel = wrapAngle(this.yaw - prevYaw) / Math.max(dt, 0.001);
     this.yawVel += (instYawVel - this.yawVel) * (1 - Math.exp(-dt / 0.14));
 
@@ -578,7 +638,7 @@ export class PlayerPhysics {
 
     const ground = sampleMountain(this.x, this.z);
     this.slope = ground.slope;
-    this.offTrail = ground.perpTrail > WORLD.trailHalfWidth + 0.80;
+    this.offTrail = Math.max(ground.perpTrail, np.dist) > WORLD.trailHalfWidth + 0.80;
 
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
@@ -589,7 +649,6 @@ export class PlayerPhysics {
 
     this.onCliff = this.inSwitchback || this.slope > cfg.cliffLockSlope || this.grade > cfg.cliffLockGrade;
 
-    // Smooth wet river slip
     const onWetStream = !this.inAir && ground.riverDist < ground.riverHalfW;
     this.inWater = onWetStream;
     if (onWetStream) {
@@ -606,7 +665,6 @@ export class PlayerPhysics {
       this.slipRoll *= Math.exp(-6.0 * dt);
     }
 
-    // Progressive speed curve: starts slow -> climbs to max -> drops on mistake & climbs back up
     const prog = THREE.MathUtils.clamp(this.rampDistProgress / cfg.rampDist, 0, 1);
     if (this.inSwitchback) {
       const targetWalk = THREE.MathUtils.lerp(cfg.switchbackMinSpeed, cfg.switchbackMaxSpeed, prog);
@@ -628,12 +686,20 @@ export class PlayerPhysics {
     let dx = (fx * this.speed + sidePullX + this.slipDriftX) * dt;
     let dz = (fz * this.speed + this.slipDriftZ) * dt;
 
-    if (this.pathLocked && !this.inAir && Math.abs(this.dodgeOffset) < 0.05 && np.dist < 4.2) {
+    // Keep helpful lateral auto-correct when locked on a valid path/turn
+    if (
+      this.pathLocked &&
+      this.manualSteerLockT <= 0 &&
+      this.missedTurnT <= 0 &&
+      !this.inAir &&
+      Math.abs(this.dodgeOffset) < 0.05 &&
+      np.dist < 5.5
+    ) {
       const rx = Math.cos(np.yaw);
       const rz = -Math.sin(np.yaw);
       const latErr = (this.x - np.x) * rx + (this.z - np.z) * rz;
-      const pull = (this.recenterBoostT > 0 ? 4.8 : 2.6) * dt;
-      const corr = -latErr * Math.min(0.40, pull);
+      const pull = (this.recenterBoostT > 0 ? 5.2 : 2.8) * dt;
+      const corr = -latErr * Math.min(0.45, pull);
       dx += rx * corr;
       dz += rz * corr;
     }
@@ -645,6 +711,7 @@ export class PlayerPhysics {
     this.rampDistProgress = Math.min(cfg.rampDist, this.rampDistProgress + stepLen);
 
     const nextGround = sampleMountain(this.x, this.z);
+    const nextNp = queryNearestPath(this.x, this.z, this.pathS);
 
     if (this.inAir) {
       this.vy -= cfg.gravity * dt;
@@ -662,15 +729,19 @@ export class PlayerPhysics {
         }
       }
     } else {
-      const onDangerousEdge = this.offTrail && (
-        (nextGround.perpTrail > WORLD.trailHalfWidth + 2.2 && nextGround.slope > 1.38) ||
-        (np.isSwitchback && np.dist > WORLD.trailHalfWidth + 2.6)
-      );
-      if (onDangerousEdge && this.invulnT <= 0) {
+      const edgeDist = Math.max(nextGround.perpTrail, nextNp.dist);
+      const offAfterBadSteer = this.manualSteerLockT > 0 && edgeDist > WORLD.trailHalfWidth + 0.25;
+      const offAfterMissedTurn = this.missedTurnT > 0 && edgeDist > WORLD.trailHalfWidth + 0.35;
+      const farOffTrail = (!this.pathLocked && edgeDist > WORLD.trailHalfWidth + 0.45) || edgeDist > WORLD.trailHalfWidth + 2.1;
+      const manualCliffTimeout = this.manualSteerLockT > 0 && !this.pathLocked && this.manualSteerLockT < 1.35;
+      const missedTurnTimeout = this.missedTurnT > 0.60;
+
+      if ((offAfterBadSteer || offAfterMissedTurn || farOffTrail || manualCliffTimeout || missedTurnTimeout) && this.invulnT <= 0) {
         this.cliffGraceT += dt;
-        this.bounceShake = Math.max(this.bounceShake, 0.25);
-        if (this.cliffGraceT > 0.38) {
-          this.handleHazardHit('cliff', 'FELL OFF CLIFF', nextGround.nx, nextGround.nz);
+        this.bounceShake = Math.max(this.bounceShake, 0.30);
+        if (this.cliffGraceT > 0.18 || manualCliffTimeout || missedTurnTimeout) {
+          const msg = this.missedTurnT > 0 ? 'MISSED TURN — FELL OFF CLIFF' : 'FELL OFF CLIFF';
+          this.handleHazardHit('cliff', msg, nextGround.nx, nextGround.nz);
           return;
         }
       } else {
@@ -679,7 +750,6 @@ export class PlayerPhysics {
       this.y = nextGround.y;
     }
 
-    // Water Pit check
     const { pit, dist: pitDist } = queryNearestPit(this.x, this.z);
     if (pit && !this.inAir && pitDist < pit.radius * 0.88) {
       if (pitDist < pit.radius * 0.50 && this.y < pit.baseY - 0.18) {
@@ -694,7 +764,6 @@ export class PlayerPhysics {
       }
     }
 
-    // Obstacle Collision check
     const near = chunks.queryNear(this.x, this.z);
     for (const c of near) {
       const rx = this.x - c.x;
