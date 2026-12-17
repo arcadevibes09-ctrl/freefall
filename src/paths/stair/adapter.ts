@@ -528,7 +528,7 @@ export function mountStairPath(
 
     if (dt > 0 && state !== 'dead') {
       runElapsed += dt;
-      if (tutActive && distance() >= 150) {
+      if (tutActive && distance() >= 100) {
         tutActive = false;
         markTutorialSeen('stair');
       }
@@ -799,12 +799,12 @@ export function mountStairPath(
 
     const distToTurn = (A.turnStartT - t) * D;
     let turnCue = '';
-    if (tutActive && distance() < 150 && state === 'run' && !turnQueued && distToTurn > 0 && distToTurn < 8) {
+    if (tutActive && distance() < 100 && state === 'run' && !turnQueued && distToTurn > 0 && distToTurn < 8) {
       turnCue = A.dir < 0 ? '◀ SWIPE LEFT' : 'SWIPE RIGHT ▶';
     }
 
     let tutorialCue = '';
-    if (tutActive && state === 'run' && !turnCue) {
+    if (tutActive && distance() < 100 && state === 'run' && !turnCue) {
       if (nearObs) {
         const obsDist = (nearObs.cs - t) * D;
         if (obsDist > 0 && obsDist < 8.5) {

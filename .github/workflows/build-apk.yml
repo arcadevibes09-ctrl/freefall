@@ -29,19 +29,21 @@ jobs:
       - name: Build web app
         run: npm run build
 
-      - name: Add and sync Android platform
+      - name: Add, sync, and patch Android platform
         run: |
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
+          node scripts/patch-android.mjs
 
       - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/FREEFALL.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FREEFALL-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: FREEFALL-apk
+          path: android/app/build/outputs/apk/debug/FREEFALL.apk

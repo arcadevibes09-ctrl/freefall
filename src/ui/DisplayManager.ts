@@ -62,8 +62,13 @@ export class DisplayManager {
     ]);
   }
 
+  private isNativeApp(): boolean {
+    const w = window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } };
+    return Boolean(w.Capacitor?.isNativePlatform?.());
+  }
+
   async requestFullscreen(): Promise<void> {
-    if (this.isFullscreen()) return;
+    if (this.isNativeApp() || this.isFullscreen()) return;
     const el = document.documentElement as FullscreenElementLike;
     try {
       if (typeof el.requestFullscreen === 'function') {

@@ -290,7 +290,7 @@ export function mountStreetPath(
 
     if (dt > 0) {
       runElapsed += dt;
-      if (tutActive && runner.distance >= 150) {
+      if (tutActive && runner.distance >= 100) {
         tutActive = false;
         markTutorialSeen('street');
       }
@@ -317,7 +317,7 @@ export function mountStreetPath(
 
       const upcomingTurn = findUpcomingTurn();
       if (upcomingTurn && upcomingTurn.idx > lastCheckedCornerIdx + 4) {
-        if (tutActive && runner.distance < 150 && upcomingTurn.dist < 8.5 && upcomingTurn.dist > 1.8) {
+        if (tutActive && runner.distance < 100 && upcomingTurn.dist < 8.5 && upcomingTurn.dist > 1.8) {
           turnCue = upcomingTurn.dir < 0 ? '◀ SWIPE LEFT' : 'SWIPE RIGHT ▶';
         }
         if (upcomingTurn.dist <= 2.2) {
@@ -331,13 +331,13 @@ export function mountStreetPath(
         }
       }
 
-      if (tutActive && !turnCue) {
+      if (tutActive && runner.distance < 100 && !turnCue) {
         if (runner.airAhead < 6.0) {
           tutorialCue = '↑ SWIPE UP TO LEAP';
         } else if (runner.distance < 12) {
           tutorialCue = 'SWIPE ↑ LEAP · ← → TURN';
         }
-      } else if (tutActive && runner.distance < 150 && !turnCue && runner.airAhead < 3.6) {
+      } else if (tutActive && runner.distance < 100 && !turnCue && runner.airAhead < 3.6) {
         turnCue = '↑ SWIPE UP';
       }
 

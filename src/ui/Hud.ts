@@ -397,7 +397,7 @@ export class Hud {
       this.lastLives = lives;
     }
 
-    this.renderCue((t.turnCue || t.tutorialCue || '').trim());
+    this.renderCue(rawDist < 100 ? (t.turnCue || t.tutorialCue || '').trim() : '');
     void this.soundOn;
   }
 }

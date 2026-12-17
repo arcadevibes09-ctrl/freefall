@@ -191,7 +191,7 @@ export function mountWildPath(
     const p = physics;
     if (dt > 0) {
       runElapsed += dt;
-      if (tutActive && p.distance >= 150) {
+      if (tutActive && p.distance >= 100) {
         tutActive = false;
         markTutorialSeen('wild');
       }
@@ -266,13 +266,13 @@ export function mountWildPath(
     water.update(camera.position, dt);
 
     let turnCue = '';
-    if (!p.dying && !p.dead && p.upcomingTurnDir !== 0) {
+    if (tutActive && p.distance < 100 && !p.dying && !p.dead && p.upcomingTurnDir !== 0) {
       const lbl = p.inSwitchback ? 'SWITCHBACK' : (p.upcomingTurnDir < 0 ? 'SWIPE LEFT' : 'SWIPE RIGHT');
       turnCue = p.upcomingTurnDir < 0 ? `◀ ${lbl}` : `${lbl} ▶`;
     }
 
     let tutorialCue = '';
-    if (tutActive && !p.dying && !p.dead && !turnCue) {
+    if (tutActive && p.distance < 100 && !p.dying && !p.dead && !turnCue) {
       const fx = -Math.sin(p.yaw);
       const fz = -Math.cos(p.yaw);
       const near = chunks.queryNear(p.x, p.z);

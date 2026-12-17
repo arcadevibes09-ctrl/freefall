@@ -177,7 +177,7 @@ export const cfg = {
   slideTime: 1.18,
   tuckDrop: 0.78,
 
-  tutorialMaxDist: 150,
+  tutorialMaxDist: 100,
   tutorialMaxCues: 4,
   tutorialCueDuration: 1.5,
 
