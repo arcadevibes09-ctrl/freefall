@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cfg, editor, director, isGhostKind, GhostKind, STAIR } from '../config';
+import { cfg, editor, director, isGhostKind, GhostKind, STAIR, SLOPE } from '../config';
 import { Actor, ModelSpec, loadModel, smooth, ground } from './Actor';
 import { getProceduralModel } from './ProceduralModels';
 
@@ -10,6 +10,7 @@ const LAMP_IN: [number, number] = [17.0, 13.0];
 const LAMP_OUT: [number, number] = [2.8, 5.4];
 const LAMP_SPAWN: [number, number] = [12.0, 17.0];
 const LAMP_INSET = 0.42;
+const CEIL_VERT = STAIR.height / Math.cos(SLOPE) - 0.5 * STAIR.rise;
 
 const DREAD_WEIGHT = 0.08;
 const DREAD_SECONDS = 4.5;
@@ -23,11 +24,11 @@ interface Mark {
 
 function placeGhost(a: Actor) {
   if (a.kind === 'legs') {
-    // Lowered into the hallway lamp cone so the hanging legs & gown are clearly readable
+    // Feet hang ~2.06m above the floor while the upper gown rises completely into the ~3.78m ceiling
     a.place(
       {
-        x: -(a.half - 0.48),
-        y: a.y + STAIR.height - 2.02,
+        x: -(a.half - 0.52),
+        y: a.y + CEIL_VERT - 1.72,
         z: a.z + 0.15,
         yaw: -Math.PI / 2,
       },
@@ -52,10 +53,10 @@ function alive(a: Actor, time: number, camZ: number, kind: GhostKind, light: num
   const near = smooth(16, 7, d);
   if (kind === 'legs') {
     a.breathe = 1;
-    a.lean = 0.20 + Math.sin(time * 0.9 + ph) * 0.03;
-    a.roll = Math.sin(time * 1.1 + ph) * 0.04;
-    a.yOff = Math.sin(time * 0.75 + ph) * 0.025 + (1 - a.alpha) * 0.22;
-    a.yawX = Math.sin(time * 0.55 + ph) * 0.22;
+    a.lean = Math.sin(time * 0.85 + ph) * 0.04;
+    a.roll = Math.sin(time * 1.05 + ph) * 0.05;
+    a.yOff = Math.sin(time * 0.75 + ph) * 0.02;
+    a.yawX = Math.sin(time * 0.50 + ph) * 0.26;
     a.xOff = 0;
     a.tint(light, 0.26);
     a.setGlow(0.32 * a.alpha);

@@ -57,11 +57,11 @@ export function mountStreetPath(
   const post = new Post(renderer);
   const atmos = new Atmosphere(scene, hemi, dir);
   const clouds = new Clouds(scene);
-
   const baseChildren = new Set<THREE.Object3D>(scene.children);
 
   let level = new Level(scene);
   let runner = new Runner(level);
+  runner.manualMode = true;
   let rig = new CameraRig();
 
   const speedPctOf = (sp: number) =>
@@ -102,12 +102,7 @@ export function mountStreetPath(
   let invuln = 0;
   let hurtFlash = 0;
   let slowPenalty = 0;
-  let jumpQueuedUntil = 0;
-  let turnQueuedDir: -1 | 0 | 1 = 0;
-  let turnQueuedUntil = 0;
-  let lastCheckedCornerIdx = -999;
   let tutActive = !hasSeenTutorial('street');
-  let runElapsed = 0;
 
   const sunOffset = new THREE.Vector3(26, 32, 18);
   const wantedSpots: LightSpot[] = [];
@@ -119,26 +114,6 @@ export function mountStreetPath(
     if (dead) return;
     paused = p;
     hud.setPaused(p);
-  };
-
-  const findUpcomingTurn = (): { dir: -1 | 1; dist: number; idx: number } | null => {
-    const P = level.pts;
-    if (runner.i + 4 >= P.length) return null;
-    const baseH = runner.heading;
-    let dist = 0;
-    for (let k = runner.i; k < P.length - 2 && dist < 11.5; k++) {
-      dist += P[k].p.distanceTo(P[k + 1].p);
-      if (dist < 1.2) continue;
-      const dx = P[k + 2].p.x - P[k].p.x;
-      const dz = P[k + 2].p.z - P[k].p.z;
-      if (Math.hypot(dx, dz) < 0.25) continue;
-      const h = Math.atan2(dx, -dz);
-      const dYaw = wrapAngle(h - baseH);
-      if (Math.abs(dYaw) > 0.62) {
-        return { dir: dYaw > 0 ? 1 : -1, dist, idx: k };
-      }
-    }
-    return null;
   };
 
   const triggerDeath = (reason: string, isFall = false) => {
@@ -159,31 +134,31 @@ export function mountStreetPath(
       triggerDeath(reason, isFall);
       return;
     }
-    invuln = 1.85;
+    invuln = 1.15;
     hurtFlash = 0.48;
     slowPenalty = 0.62;
     runner.speed = Math.max(cfg.speed * 0.75, runner.speed * 0.50);
+    runner.recoverAfterHit();
     sounds.impact(false);
     hud.setFlash(hurtFlash);
   };
 
   const doJumpInput = () => {
     if (paused || dead) return;
-    jumpQueuedUntil = performance.now() + 900;
-    sounds.play('jump', 0.45, 1.05, 0.08);
+    runner.triggerJump();
+    sounds.play('jump', 0.60, 1.04, 0.08);
+  };
+
+  const doSlideInput = () => {
+    if (paused || dead) return;
+    runner.triggerSlide();
+    sounds.play('slide', 0.68, 0.98, 0.06);
   };
 
   const doTurnInput = (dirSign: -1 | 1) => {
     if (paused || dead) return;
-    const upcoming = findUpcomingTurn();
-    if (upcoming && upcoming.dist < 9.5 && upcoming.dir !== dirSign) {
-      lastCheckedCornerIdx = upcoming.idx;
-      takeHit('scraped the wrong corner');
-      return;
-    }
-    turnQueuedDir = dirSign;
-    turnQueuedUntil = performance.now() + 1400;
-    sounds.play('turn', 0.38, 1.0, 0.06);
+    runner.triggerTurn(dirSign);
+    sounds.play('turn', 0.42, 1.0, 0.06);
   };
 
   const restart = () => {
@@ -203,6 +178,7 @@ export function mountStreetPath(
     }
     level = new Level(scene);
     runner = new Runner(level);
+    runner.manualMode = true;
     rig = new CameraRig();
     bindRigStep();
     dead = false;
@@ -211,11 +187,6 @@ export function mountStreetPath(
     invuln = 0;
     hurtFlash = 0;
     slowPenalty = 0;
-    jumpQueuedUntil = 0;
-    turnQueuedDir = 0;
-    turnQueuedUntil = 0;
-    lastCheckedCornerIdx = -999;
-    runElapsed = 0;
     lensWarp = 0.08;
     tensionGrain = 0;
     prevHeading = 0;
@@ -235,12 +206,12 @@ export function mountStreetPath(
   const onPointerMove = (e: PointerEvent) => {
     if (e.pointerId !== pid || fired) return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
     fired = true;
     sounds.unlock();
     if (Math.abs(dx) > Math.abs(dy)) doTurnInput(dx < 0 ? -1 : 1);
     else if (dy < 0) doJumpInput();
-    else sounds.play('slide', 0.45, 1.0, 0.06);
+    else doSlideInput();
   };
   const onPointerEnd = (e: PointerEvent) => {
     if (e.pointerId !== pid) return;
@@ -254,6 +225,7 @@ export function mountStreetPath(
     }
     switch (e.code) {
       case 'Space': case 'ArrowUp': case 'KeyW': e.preventDefault(); doJumpInput(); break;
+      case 'ArrowDown': case 'KeyS': e.preventDefault(); doSlideInput(); break;
       case 'ArrowLeft': case 'KeyA': doTurnInput(-1); break;
       case 'ArrowRight': case 'KeyD': doTurnInput(1); break;
     }
@@ -284,12 +256,10 @@ export function mountStreetPath(
     }
 
     const spPct = speedPctOf(runner.speed);
-    const nowMs = performance.now();
     let turnCue = '';
     let tutorialCue = '';
 
     if (dt > 0) {
-      runElapsed += dt;
       if (tutActive && runner.distance >= 100) {
         tutActive = false;
         markTutorialSeen('street');
@@ -299,46 +269,32 @@ export function mountStreetPath(
         hurtFlash = Math.max(0, hurtFlash - dt * 1.15);
         hud.setFlash(hurtFlash);
       }
-
       if (slowPenalty > 0) {
         slowPenalty = Math.max(0, slowPenalty - dt * 0.14);
       }
+
       const effDt = dt * (1 - slowPenalty * 0.42);
       runner.update(effDt);
 
       if (runner.launched) {
-        if (nowMs <= jumpQueuedUntil) {
-          jumpQueuedUntil = 0;
-          sounds.play('jump', 0.65, 1.0, 0.08);
-        } else {
-          takeHit('missed the rooftop leap', true);
-        }
+        sounds.play('jump', 0.66, 1.0, 0.08);
       }
 
-      const upcomingTurn = findUpcomingTurn();
-      if (upcomingTurn && upcomingTurn.idx > lastCheckedCornerIdx + 4) {
-        if (tutActive && runner.distance < 100 && upcomingTurn.dist < 8.5 && upcomingTurn.dist > 1.8) {
+      if (runner.offCourseEvent) {
+        const ev = runner.offCourseEvent;
+        runner.offCourseEvent = null;
+        takeHit(ev.reason, ev.isFall);
+      }
+
+      const upcomingTurn = runner.findUpcomingTurn(10.5);
+      if (tutActive && runner.distance < 100) {
+        if (upcomingTurn && upcomingTurn.dist < 8.5 && upcomingTurn.dist > 1.8) {
           turnCue = upcomingTurn.dir < 0 ? '◀ SWIPE LEFT' : 'SWIPE RIGHT ▶';
-        }
-        if (upcomingTurn.dist <= 2.2) {
-          lastCheckedCornerIdx = upcomingTurn.idx;
-          const ok = nowMs <= turnQueuedUntil && turnQueuedDir === upcomingTurn.dir;
-          turnQueuedDir = 0;
-          turnQueuedUntil = 0;
-          if (!ok) {
-            takeHit('missed the rooftop turn');
-          }
-        }
-      }
-
-      if (tutActive && runner.distance < 100 && !turnCue) {
-        if (runner.airAhead < 6.0) {
+        } else if (runner.airAhead < 6.0) {
           tutorialCue = '↑ SWIPE UP TO LEAP';
         } else if (runner.distance < 12) {
-          tutorialCue = 'SWIPE ↑ LEAP · ← → TURN';
+          tutorialCue = 'SWIPE ↑ JUMP · ↓ SLIDE · ← → TURN';
         }
-      } else if (tutActive && runner.distance < 100 && !turnCue && runner.airAhead < 3.6) {
-        turnCue = '↑ SWIPE UP';
       }
 
       const preset = atmos.update(
@@ -348,26 +304,27 @@ export function mountStreetPath(
         runner.pos.y,
         runner.heading,
         runner.distance,
-        runner.air,
+        runner.air || runner.manualAir,
       );
       renderer.toneMappingExposure = atmos.exposure;
       rig.update(dt, runner, camera, preset);
       U.uCamPos.value.copy(camera.position);
       clouds.update(dt, runner.pos, runner.heading, runner.zone, runner.pos.y);
 
-      const targetWarp = runner.air ? 0.12 : 0.08;
+      const targetWarp = (runner.air || runner.manualAir) ? 0.12 : 0.08;
       lensWarp += (targetWarp - lensWarp) * Math.min(1, 5.5 * dt);
 
       const dHeading = Math.abs(wrapAngle(runner.heading - prevHeading));
       prevHeading = runner.heading;
       const turnSpike = THREE.MathUtils.clamp((dHeading / Math.max(dt, 0.001) - 0.65) / 1.8, 0, 1);
-      const leapSpike = runner.air ? 0.85 : THREE.MathUtils.clamp((runner.danger - 0.35) / 0.65, 0, 1);
+      const leapSpike = (runner.air || runner.manualAir) ? 0.85 : THREE.MathUtils.clamp((runner.danger - 0.35) / 0.65, 0, 1);
       const targetGrain = Math.max(turnSpike * 0.7, leapSpike) * 0.032;
       const gTau = targetGrain > tensionGrain ? 0.22 : 0.85;
       tensionGrain += (targetGrain - tensionGrain) * (1 - Math.exp(-dt / gTau));
 
-      if (runner.landStrength > 0) {
-        sounds.play('land', Math.min(0.9, 0.42 + runner.landStrength * 0.38), 1.0, 0.08);
+      const landHit = Math.max(runner.landStrength, runner.manualLandStrength);
+      if (landHit > 0) {
+        sounds.play('land', Math.min(0.9, 0.42 + landHit * 0.38), 1.0, 0.08);
       }
 
       const exposed =
@@ -462,7 +419,7 @@ export function mountStreetPath(
       speedPct: spPct,
       fps,
       zone: curTag,
-      status: runner.air ? 'LEAP' : runner.stairs ? 'STAIRS' : 'PARKOUR',
+      status: runner.slideAmt > 0.1 ? 'SLIDE' : (runner.air || runner.manualAir) ? 'LEAP' : runner.stairs ? 'STAIRS' : 'PARKOUR',
       danger: runner.danger,
       turnCue,
       tutorialCue,

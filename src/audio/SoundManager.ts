@@ -23,7 +23,7 @@ const SOUND_PATHS: Record<SoundKey, string> = {
   step_stair:    'stair/step_stair.mp3',
   ghost_cloak:   'stair/ghost_cloak.mp3',
   indark:        'stair/indark.wav',
-  ambient_1:     'stair/ambient_1.wav',
+  ambient_1:     'stair/ambient_1.mp3',
   step_concrete: 'street/step_concrete.mp3',
   step_metal:    'street/step_metal.mp3',
   city_wind:     'street/city_wind.mp3',

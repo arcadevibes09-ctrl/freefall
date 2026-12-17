@@ -29,12 +29,15 @@ function unmountActive() {
   }
   paused = false;
   hud.setVisible(false);
+  delete document.body.dataset.pathFamily;
 }
 
 function launchCard(card: PathCard) {
   unmountActive();
   void display.enterImmersive();
   sounds.unlock();
+  document.body.dataset.pathFamily = card.family;
+  document.body.style.setProperty('--path-accent', card.accent);
   hud.setVisible(true);
   hud.setPaused(false);
 

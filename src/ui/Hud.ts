@@ -8,12 +8,11 @@ const ICON_PAUSE =
 const ICON_PLAY =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg>';
 
-const ARROW_SVG = {
-  up: '<svg viewBox="0 0 24 24"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>',
-  down: '<svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M6 13l6 6 6-6"/></svg>',
-  left: '<svg viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>',
-  right: '<svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>',
-  dodge: '<svg viewBox="0 0 24 24"><path d="M4 12h16"/><path d="M8 8l-4 4 4 4"/><path d="M16 8l4 4-4 4"/></svg>',
+const ARROW_SVG: { left: string; right: string; up: string; down: string; [k: string]: string } = {
+  left: '<svg class="ff-cue-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path class="chev-tick" d="M29 18H22"/><path class="chev-tail" d="M24 9L15 18L24 27"/><path class="chev-lead" d="M17 9L8 18L17 27"/></svg>',
+  right: '<svg class="ff-cue-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path class="chev-tick" d="M7 18H14"/><path class="chev-tail" d="M12 9L21 18L12 27"/><path class="chev-lead" d="M19 9L28 18L19 27"/></svg>',
+  up: '<svg class="ff-cue-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path class="chev-tick" d="M18 29V22"/><path class="chev-tail" d="M9 24L18 15L27 24"/><path class="chev-lead" d="M9 17L18 8L27 17"/></svg>',
+  down: '<svg class="ff-cue-svg" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path class="chev-tick" d="M18 7V14"/><path class="chev-tail" d="M9 12L18 21L27 12"/><path class="chev-lead" d="M9 19L18 28L27 19"/></svg>',
 };
 
 type CueKind = 'none' | 'legend' | 'left' | 'right' | 'up' | 'down' | 'dodge';

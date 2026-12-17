@@ -662,7 +662,7 @@ function makeLegsGhost(): Template {
   const gR = 20, gS = 44, gSt = gS + 1;
   const gP: number[] = [], gU: number[] = [], gC: number[] = [], gI: number[] = [];
   for (let r = 0; r <= gR; r++) {
-    const v = r / gR, yb = THREE.MathUtils.lerp(1.84, 0.80, v);
+    const v = r / gR, yb = THREE.MathUtils.lerp(2.65, 0.80, v);
     const rx = THREE.MathUtils.lerp(0.16, 0.31, Math.pow(v, 0.85));
     const rz = THREE.MathUtils.lerp(0.13, 0.25, Math.pow(v, 0.85));
     const fa = sm(0.08, 0.92, v);
