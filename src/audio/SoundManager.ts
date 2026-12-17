@@ -1,14 +1,13 @@
 export type PathFamily = 'wild' | 'stair' | 'street';
 
 export type SoundKey =
-  | 'breath' | 'heartbeat' | 'jump' | 'land' | 'slide' | 'hit' | 'fall' | 'turn' | 'ui_click'
+  | 'breath' | 'jump' | 'land' | 'slide' | 'hit' | 'fall' | 'turn' | 'ui_click'
   | 'step_gravel' | 'water_splash' | 'wind_alpine' | 'river'
   | 'step_stair' | 'ghost_cloak' | 'indark' | 'ambient_1'
   | 'step_concrete' | 'step_metal' | 'city_wind';
 
 const SOUND_PATHS: Record<SoundKey, string> = {
   breath:        'universal/breath.mp3',
-  heartbeat:     'universal/heartbeat.mp3',
   jump:          'universal/jump.mp3',
   land:          'universal/land.mp3',
   slide:         'universal/slide.mp3',
@@ -32,7 +31,6 @@ const SOUND_PATHS: Record<SoundKey, string> = {
 /** Max playback window (seconds) per one-shot clip so multi-hit files never bleed into other sounds. */
 const MAX_DUR: Partial<Record<SoundKey, number>> = {
   breath:        0.85,
-  heartbeat:     0.55,
   jump:          0.45,
   land:          0.45,
   slide:         0.85,
@@ -49,7 +47,7 @@ const MAX_DUR: Partial<Record<SoundKey, number>> = {
   indark:        2.20,
 };
 
-const SINGLE_VOICE = new Set<SoundKey>(['breath', 'heartbeat', 'slide', 'hit', 'fall', 'water_splash']);
+const SINGLE_VOICE = new Set<SoundKey>(['breath', 'slide', 'hit', 'fall', 'water_splash']);
 const LOOP_KEYS = new Set<SoundKey>(['wind_alpine', 'river', 'ambient_1', 'city_wind']);
 
 const FAMILY_SFX: Record<PathFamily, SoundKey[]> = {
@@ -59,7 +57,7 @@ const FAMILY_SFX: Record<PathFamily, SoundKey[]> = {
 };
 
 const UNIVERSAL_KEYS: SoundKey[] = [
-  'breath', 'heartbeat', 'jump', 'land', 'slide', 'hit', 'fall', 'turn', 'ui_click',
+  'breath', 'jump', 'land', 'slide', 'hit', 'fall', 'turn', 'ui_click',
 ];
 
 const BASE = import.meta.env.BASE_URL;
@@ -85,7 +83,6 @@ export class SoundManager {
 
   private lastStep = 0;
   private lastBreath = 0;
-  private lastBeat = 0;
   private lastSplash = 0;
   private lastHit = 0;
   private breathPhase = 0;
@@ -293,14 +290,7 @@ export class SoundManager {
         this.play('breath', 0.16 + intensity * 0.28, 0.95 + intensity * 0.12, 0.05);
       }
     }
-
-    const heart = Math.max(stress01, Math.max(0, (speed01 - 0.55) / 0.45) * 0.7);
-    if (heart > 0.16) {
-      const period = Math.max(0.62, 60 / (60 + heart * 68));
-      if (now - this.lastBeat > period) {
-        this.lastBeat = now;
-        this.play('heartbeat', heart * 0.50, 1.0 + heart * 0.14, 0.03);
-      }
     }
+  }
   }
 }
