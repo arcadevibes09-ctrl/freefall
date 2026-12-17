@@ -367,3 +367,33 @@ if (!mf.includes('android:roundIcon=')) {
 fs.writeFileSync(MANIFEST, mf);
 
 console.log('Patched: ff_launcher icon, values-v31 zero-stretch splash, and immersive fullscreen.');
+
+// 8. Inject release signing config into android/app/build.gradle when signing env vars exist
+const APP_GRADLE = 'android/app/build.gradle';
+if (fs.existsSync(APP_GRADLE)) {
+  let gradle = fs.readFileSync(APP_GRADLE, 'utf8');
+  if (!gradle.includes('FF_KEYSTORE_PATH')) {
+    gradle += `
+if (System.getenv("FF_KEYSTORE_PATH")) {
+    android {
+        signingConfigs {
+            release {
+                storeFile file(System.getenv("FF_KEYSTORE_PATH"))
+                storeType "PKCS12"
+                storePassword System.getenv("FF_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("FF_KEY_ALIAS")
+                keyPassword System.getenv("FF_KEYSTORE_PASSWORD")
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+`;
+    fs.writeFileSync(APP_GRADLE, gradle);
+    console.log('Patched android/app/build.gradle with release signing config.');
+  }
+}

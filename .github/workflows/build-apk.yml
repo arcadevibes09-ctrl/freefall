@@ -34,17 +34,32 @@ jobs:
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
           node scripts/patch-android.mjs
-          find android/app/src/main/res -maxdepth 3 | sort
 
-      - name: Build Debug APK
+      - name: Build Signed Release APK (or Debug fallback)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          FF_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          FF_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/FREEFALL.apk
+          mkdir -p out-apk
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$GITHUB_WORKSPACE/android/freefall-release.p12"
+            export FF_KEYSTORE_PATH="$GITHUB_WORKSPACE/android/freefall-release.p12"
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/out-apk/FREEFALL-release.apk"
+            echo "SIGNED_RELEASE_BUILT=true"
+          else
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out-apk/FREEFALL-debug.apk"
+            echo "WARNING: KEYSTORE_BASE64 secret missing; built debug APK instead."
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FREEFALL-apk
-          path: android/app/build/outputs/apk/debug/FREEFALL.apk
+          name: FREEFALL-release-apk
+          path: out-apk/*.apk
