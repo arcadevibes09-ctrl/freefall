@@ -4,6 +4,7 @@ import { SoundManager } from './audio/SoundManager';
 import { DisplayManager } from './ui/DisplayManager';
 import { Hud } from './ui/Hud';
 import { Menu } from './ui/Menu';
+import { installCreatorProfile } from './ui/CreatorProfile';
 import type { PathCard, PathSession } from './paths/catalog';
 import { mountWildPath } from './paths/wild/adapter';
 import { mountStairPath } from './paths/stair/adapter';
@@ -14,6 +15,7 @@ const display = new DisplayManager();
 const sounds = new SoundManager();
 const hud = new Hud();
 const menu = new Menu();
+installCreatorProfile(() => { sounds.unlock(); sounds.play('ui_click', 0.45, 1.0, 0.05); });
 
 let active: PathSession | null = null;
 let paused = false;

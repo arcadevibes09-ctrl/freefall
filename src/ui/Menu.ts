@@ -1,3 +1,4 @@
+import { openCreatorProfile } from './CreatorProfile';
 import {
   ALL_PATHS,
   type PathCard,
@@ -208,7 +209,7 @@ export class Menu {
 
     this.root.querySelector('#ff-name-badge')?.addEventListener('click', () => {
       this.onClickSfx?.();
-      const entered = window.prompt('Enter runner name:', getPlayerName());
+      const entered = (openCreatorProfile(), null as string | null);
       if (entered !== null) {
         const clean = setPlayerName(entered);
         this.nameEl.textContent = `HI, ${clean}`;

@@ -208,18 +208,11 @@ export function nextUnlockTarget(currentDist = 0): number {
 }
 
 export function getPlayerName(): string {
-  try {
-    const saved = (localStorage.getItem(NAME_KEY) || '').trim();
-    return saved ? saved.toUpperCase().slice(0, 12) : 'RUNNER';
-  } catch {
-    return 'RUNNER';
-  }
+  return 'HARRY';
 }
 
-export function setPlayerName(name: string): string {
-  const clean = name.trim().toUpperCase().slice(0, 12) || 'RUNNER';
-  try { localStorage.setItem(NAME_KEY, clean); } catch { /* ignore */ }
-  return clean;
+export function setPlayerName(_name: string): string {
+  return 'HARRY';
 }
 
 export function hasSeenTutorial(family: PathFamily): boolean {
