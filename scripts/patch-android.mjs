@@ -234,7 +234,7 @@ fs.writeFileSync(
 `,
 );
 
-// 6. Native immersive fullscreen + pure-black WebView surface (prevents square-to-full stretch)
+// 6. Native immersive fullscreen + black boot curtain (masks WebView square-to-full stretch)
 fs.writeFileSync(
   MAIN_ACTIVITY,
   `package com.arcadevibes.freefall;
@@ -244,6 +244,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -259,6 +260,7 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().setBackgroundColor(Color.BLACK);
         }
+        installBootCurtain();
     }
 
     @Override
@@ -273,6 +275,38 @@ public class MainActivity extends BridgeActivity {
         if (hasFocus) {
             enableImmersiveFullscreen();
         }
+    }
+
+    private void installBootCurtain() {
+        final ViewGroup root = findViewById(android.R.id.content);
+        if (root == null) return;
+        final View curtain = new View(this);
+        curtain.setBackgroundColor(Color.BLACK);
+        curtain.setClickable(true);
+        root.addView(
+            curtain,
+            new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        );
+        curtain.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                curtain.animate()
+                    .alpha(0f)
+                    .setDuration(220)
+                    .withEndAction(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (curtain.getParent() instanceof ViewGroup) {
+                                ((ViewGroup) curtain.getParent()).removeView(curtain);
+                            }
+                        }
+                    })
+                    .start();
+            }
+        }, 550);
     }
 
     private void prepareWindow() {

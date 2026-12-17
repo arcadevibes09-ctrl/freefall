@@ -76,7 +76,53 @@ hud.onSoundToggle = () => {
   hud.setSoundState(sounds.enabled);
 };
 
-menu.splash(() => {
-  void display.enterImmersive();
-  menu.select(true);
-});
+function revealBootMask() {
+  const mask = document.getElementById('boot-mask');
+  if (!mask) return;
+  mask.style.pointerEvents = 'none';
+  mask.style.opacity = '0';
+  window.setTimeout(() => mask.remove(), 320);
+}
+
+function startAfterLayoutSettles() {
+  let started = false;
+  let settleTimer = 0;
+  const hardCap = window.setTimeout(() => launch(), 900);
+
+  const launch = () => {
+    if (started) return;
+    started = true;
+    window.clearTimeout(settleTimer);
+    window.clearTimeout(hardCap);
+    window.removeEventListener('resize', onResize);
+
+    // Force final fullscreen dimensions before mounting the splash & 3D scene
+    window.dispatchEvent(new Event('resize'));
+    menu.splash(() => {
+      void display.enterImmersive();
+      menu.select(true);
+    });
+
+    // Wait 2 painted frames at fullscreen size, then smoothly lift the black veil
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('resize'));
+        window.setTimeout(revealBootMask, 140);
+      });
+    });
+  };
+
+  const onResize = () => {
+    window.clearTimeout(settleTimer);
+    settleTimer = window.setTimeout(launch, 200);
+  };
+
+  window.addEventListener('resize', onResize);
+  settleTimer = window.setTimeout(launch, 420);
+}
+
+if (document.readyState === 'complete') {
+  startAfterLayoutSettles();
+} else {
+  window.addEventListener('load', startAfterLayoutSettles, { once: true });
+}
