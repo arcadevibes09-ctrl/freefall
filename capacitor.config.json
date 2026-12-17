@@ -1,0 +1,8 @@
+{
+  "appId": "com.arcadevibes.freefall",
+  "appName": "FREEFALL",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#000000"
+  }
+}
