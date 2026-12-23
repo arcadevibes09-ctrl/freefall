@@ -73,7 +73,7 @@ export class Runner {
 
   private pendingSlide = false;
   private jumpBufferT = 0;
-  private lastJumpPressAt = 0;
+  private jumpAllowT = 0; private steerT = 0; private coyoteJumpT = 0;
 
   // Pre-scanned corner registry (exact arcTurn start/end indices, zero pre-turning)
   private corners: CornerInfo[] = [];
@@ -101,6 +101,9 @@ export class Runner {
     this.py = this.pos.y;
     this.gaze.copy(lv.pts[0].p);
     this.scanCorners();
+    const h0 = this.segHeading(0) ?? 0;
+    this.pathHeading = h0;
+    this.heading = h0;
   }
 
   private segHeading(idx: number): number | null {
@@ -202,7 +205,12 @@ export class Runner {
   }
 
   triggerJump(): void {
-    this.lastJumpPressAt = performance.now();
+    this.jumpAllowT = 1.15;
+    if (this.failMode === 'jump' && this.failT < 0.24) {
+      this.failMode = 'none'; this.isFailing = false; this.failT = 0;
+      this.launched = true; this.manualAir = false; this.jumpAllowT = 0;
+      return;
+    }
     if (this.failMode !== 'none') return;
     if (this.air || this.manualAir) {
       this.jumpBufferT = 0.28;
@@ -217,7 +225,7 @@ export class Runner {
     this.pendingSlide = false;
     this.jumpBufferT = 0;
     this.manualAir = true;
-    this.manualJumpVy = 6.2;
+    this.manualJumpVy = 7.4;
     this.manualJumpY = 0.04;
     this.manualLaunched = true;
   }
@@ -241,7 +249,7 @@ export class Runner {
     if (this.failMode === 'jump' || this.failMode === 'wrongTurn') return;
 
     // 1. Split-second save if the player just missed a corner and swipes the right way immediately
-    if (this.failMode === 'turn' && this.failedCorner && this.failT < 0.22 && dir === this.failedCorner.dir) {
+    if (this.failMode === 'turn' && this.failedCorner && this.failT < 0.32 && dir === this.failedCorner.dir) {
       this.failedCorner.state = 'confirmed';
       this.failedCorner = null;
       this.failMode = 'none';
@@ -259,9 +267,17 @@ export class Runner {
     const cn = this.nextPendingCorner();
     if (cn) {
       const dist = this.distToIndex(cn.startIdx);
-      if (dist <= 10.5) {
+      if (dist <= 13.5) {
         if (dir === cn.dir) {
           cn.state = 'confirmed';
+          if (this.lv.pts[cn.startIdx]?.zone === 'fire') {
+            const nxt = this.corners.find(x => x.state === 'pending' && x.startIdx > cn.endIdx && x.dir === cn.dir);
+            if (nxt && this.lv.pts[nxt.startIdx]?.zone === 'fire') {
+              let gap = 0;
+              for (let k = cn.endIdx; k < nxt.startIdx && k < this.lv.pts.length - 1; k++) gap += this.lv.pts[k].p.distanceTo(this.lv.pts[k + 1].p);
+              if (gap < 5.5) nxt.state = 'confirmed';
+            }
+          }
           this.steerDir = 0;
           this.targetSteerYaw = 0;
           this.turnBank = dir * 0.14;
@@ -291,16 +307,17 @@ export class Runner {
 
     // 4. Straightaway manual steer: stays committed in this direction until you swipe back or run off the edge
     this.steerDir = dir;
-    this.targetSteerYaw = dir * 0.58;
-    this.turnBank = dir * 0.15;
+    this.steerT = 0.34;
+    this.targetSteerYaw = dir * 0.26;
+    this.turnBank = dir * 0.10;
   }
 
   hasJumpAllowance(): boolean {
-    return this.manualAir || (performance.now() - this.lastJumpPressAt) <= 900;
+    return this.manualAir || this.jumpAllowT > 0;
   }
 
   consumeJumpAllowance(): void {
-    this.lastJumpPressAt = 0;
+    this.jumpAllowT = 0;
   }
 
   recoverAfterHit(): void {
@@ -345,6 +362,24 @@ export class Runner {
     for (const cn of this.corners) {
       if (cn.state === 'pending' && cn.startIdx <= this.i + 1) cn.state = 'confirmed';
     }
+  }
+
+  private isCornerOverlap(fromIdx: number, rangeM = 8.0): boolean {
+    const P = this.lv.pts;
+    for (let c = 0; c < this.corners.length; c++) {
+      const cn = this.corners[c];
+      if (fromIdx >= cn.startIdx && fromIdx <= cn.endIdx) return true;
+      const a = fromIdx < cn.startIdx ? fromIdx : cn.endIdx;
+      const b = fromIdx < cn.startIdx ? cn.startIdx : fromIdx;
+      if (b - a > 36) continue;
+      let d = 0;
+      for (let k = a; k < b && k < P.length - 1; k++) {
+        d += P[k].p.distanceTo(P[k + 1].p);
+        if (d > rangeM) break;
+      }
+      if (d <= rangeM) return true;
+    }
+    return false;
   }
 
   private findJumpEnd(fromIdx: number): number {
@@ -392,7 +427,7 @@ export class Runner {
         this.pos.z - Math.cos(this.heading) * cfg.gazeAhead,
       );
 
-      const dur = this.failMode === 'wrongTurn' ? 0.26 : this.failMode === 'jump' ? 0.30 : 0.34;
+      const dur = this.failMode === 'wrongTurn' ? 0.30 : this.failMode === 'jump' ? 0.36 : 0.40;
       if (this.failT >= dur && !this.offCourseEvent) {
         const reason =
           this.failMode === 'wrongTurn' ? 'turned the wrong way'
@@ -456,7 +491,7 @@ export class Runner {
 
     // ---- Check if player entered a gap/barrier/window leap WITHOUT swiping up ----
     if (this.manualMode && this.started && !this.pAir && cur.air) {
-      if (this.hasJumpAllowance()) {
+      if (this.hasJumpAllowance() || cur.zone === 'fire' || this.isCornerOverlap(this.i, 8.0)) {
         this.consumeJumpAllowance();
         this.launched = true;
       } else {
@@ -494,8 +529,10 @@ export class Runner {
 
     // ---- Manual ground jump physics (works anywhere on streets, stairs & rooftops) ----
     if (this.jumpBufferT > 0) this.jumpBufferT = Math.max(0, this.jumpBufferT - dt);
+    if (this.jumpAllowT > 0) this.jumpAllowT = Math.max(0, this.jumpAllowT - dt);
+    if (this.steerT > 0) { this.steerT = Math.max(0, this.steerT - dt); if (this.steerT === 0) { this.steerDir = 0; this.targetSteerYaw = 0; } }
     if (this.air) {
-      this.manualJumpY *= Math.exp(-dt * 12);
+      this.manualJumpY *= Math.exp(-dt * 4.2);
       this.manualAir = false;
       this.manualJumpVy = 0;
     } else if (this.manualAir) {
@@ -527,7 +564,8 @@ export class Runner {
 
     // ---- Clamp spline lookAhead BEFORE any unconfirmed corner so camera NEVER auto-turns ----
     const nextPending = this.manualMode ? this.nextPendingCorner() : null;
-    const maxLookIdx = nextPending ? nextPending.startIdx : (P.length - 1);
+    const upcomingAny = this.corners.find(c => c.endIdx > this.i && c.startIdx > this.i && this.distToIndex(c.startIdx) > 4.2);
+    const maxLookIdx = nextPending ? nextPending.startIdx : upcomingAny ? upcomingAny.startIdx : (P.length - 1);
 
     let acc = 0, j = this.i;
     while (j < maxLookIdx && acc < cfg.lookAhead) {

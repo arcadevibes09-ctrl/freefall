@@ -76,7 +76,7 @@ export class CameraRig {
     if (idx !== this.lastIdx) {
       this.lastIdx = idx;
       if (!inAir && !sliding) {
-        const hard = r.stairs && r.vy < -0.6 ? 1.5 : 1;
+        const hard = r.stairs && r.vy < -0.6 ? 1.15 : 1;
         this.dip.v -= cfg.strike * gait * hard * cfg.bob;
         this.onStep?.();
       }

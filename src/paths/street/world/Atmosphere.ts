@@ -37,30 +37,30 @@ interface SkyMood {
 
 const MOODS: Record<string, SkyMood> = {
   mistySteel: {
-    fog: 0x454f59, skyTop: 0x181e26, skyMid: 0x2f3842,
+    fog: 0x2c3c52, skyTop: 0x0a1426, skyMid: 0x1c2f4a,
     hemiSky: 0x6f7c8a, hemiGround: 0x0c0f14, dirColor: 0xcfe0ee,
-    skyLayerTint: 0x10141a, shadowTint: 0x16202b, sat: 0.62, bloom: 0.25,
+    skyLayerTint: 0x10141a, shadowTint: 0x16202b, sat: 1.04, bloom: 0.40,
     moonStyle: 'veiled', moonColor: 0xedf4fa, moonSize: 0.23, moonEl: 0.28,
     starVis: 0.35, cloudVis: 0.72,
   },
   abyssalSlate: {
     fog: 0x263442, skyTop: 0x080e16, skyMid: 0x17222e,
     hemiSky: 0x566f87, hemiGround: 0x090d12, dirColor: 0xc2daf0,
-    skyLayerTint: 0x0b1017, shadowTint: 0x101e2b, sat: 0.78, bloom: 0.28,
+    skyLayerTint: 0x0b1017, shadowTint: 0x101e2b, sat: 1.08, bloom: 0.42,
     moonStyle: 'crescent', moonColor: 0xeef6ff, moonSize: 0.19, moonEl: 0.29,
     starVis: 0.75, cloudVis: 0.66,
   },
   charcoalFullMoon: {
     fog: 0x30363e, skyTop: 0x0b0e13, skyMid: 0x1d232b,
     hemiSky: 0x626c78, hemiGround: 0x090b0f, dirColor: 0xdce6f0,
-    skyLayerTint: 0x0a0d12, shadowTint: 0x151b24, sat: 0.56, bloom: 0.28,
+    skyLayerTint: 0x0a0d12, shadowTint: 0x151b24, sat: 0.98, bloom: 0.40,
     moonStyle: 'full', moonColor: 0xf4f8fc, moonSize: 0.25, moonEl: 0.23,
     starVis: 0.65, cloudVis: 0.58,
   },
   midnightEclipse: {
     fog: 0x1d2a3a, skyTop: 0x060b14, skyMid: 0x111c2b,
     hemiSky: 0x4c6888, hemiGround: 0x080c14, dirColor: 0xb4d2f0,
-    skyLayerTint: 0x080e17, shadowTint: 0x0e1d30, sat: 0.86, bloom: 0.28,
+    skyLayerTint: 0x080e17, shadowTint: 0x0e1d30, sat: 1.12, bloom: 0.44,
     moonStyle: 'eclipse', moonColor: 0xe0f0ff, moonSize: 0.20, moonEl: 0.26,
     starVis: 0.82, cloudVis: 0.64,
   },
@@ -77,17 +77,17 @@ const TRANSITION_START = 160;
 const TRANSITION_END = 480;
 
 export const ZONES: Record<Zone, ZonePreset> = {
-  street:       { fov: 66, vignette: 0.24, fogDensity: 0.0150, hemiInt: 0.54, dirInt: 0.58, exposure: 1.00, indoor: false },
-  cloudwall:    { fov: 74, vignette: 0.18, fogDensity: 0.0080, hemiInt: 0.62, dirInt: 0.78, exposure: 1.02, indoor: false },
-  leap:         { fov: 73, vignette: 0.20, fogDensity: 0.0090, hemiInt: 0.56, dirInt: 0.68, exposure: 1.02, indoor: false },
-  bridge:       { fov: 72, vignette: 0.20, fogDensity: 0.0100, hemiInt: 0.56, dirInt: 0.64, exposure: 1.02, indoor: false },
-  fire:         { fov: 72, vignette: 0.22, fogDensity: 0.0115, hemiInt: 0.54, dirInt: 0.62, exposure: 1.02, indoor: false },
-  construction: { fov: 71, vignette: 0.22, fogDensity: 0.0115, hemiInt: 0.56, dirInt: 0.62, exposure: 1.01, indoor: false },
-  canal:        { fov: 70, vignette: 0.22, fogDensity: 0.0125, hemiInt: 0.54, dirInt: 0.60, exposure: 1.02, indoor: false },
-  atrium:       { fov: 71, vignette: 0.22, fogDensity: 0.0130, hemiInt: 0.70, dirInt: 0.48, exposure: 1.04, indoor: true },
-  parking:      { fov: 67, vignette: 0.24, fogDensity: 0.0145, hemiInt: 0.72, dirInt: 0.42, exposure: 1.05, indoor: true },
-  subway:       { fov: 66, vignette: 0.24, fogDensity: 0.0145, hemiInt: 0.74, dirInt: 0.42, exposure: 1.05, indoor: true },
-  house:        { fov: 66, vignette: 0.24, fogDensity: 0.0150, hemiInt: 0.74, dirInt: 0.44, exposure: 1.05, indoor: true },
+  street:       { fov: 66, vignette: 0.24, fogDensity: 0.0105, hemiInt: 0.68, dirInt: 0.95, exposure: 1.12, indoor: false },
+  cloudwall:    { fov: 74, vignette: 0.18, fogDensity: 0.0068, hemiInt: 0.76, dirInt: 1.08, exposure: 1.14, indoor: false },
+  leap:         { fov: 73, vignette: 0.20, fogDensity: 0.0076, hemiInt: 0.72, dirInt: 1.02, exposure: 1.14, indoor: false },
+  bridge:       { fov: 72, vignette: 0.20, fogDensity: 0.0084, hemiInt: 0.70, dirInt: 0.98, exposure: 1.12, indoor: false },
+  fire:         { fov: 72, vignette: 0.22, fogDensity: 0.0092, hemiInt: 0.68, dirInt: 0.95, exposure: 1.12, indoor: false },
+  construction: { fov: 71, vignette: 0.22, fogDensity: 0.0092, hemiInt: 0.70, dirInt: 0.95, exposure: 1.12, indoor: false },
+  canal:        { fov: 70, vignette: 0.22, fogDensity: 0.0098, hemiInt: 0.68, dirInt: 0.94, exposure: 1.12, indoor: false },
+  atrium:       { fov: 71, vignette: 0.22, fogDensity: 0.0102, hemiInt: 0.84, dirInt: 0.68, exposure: 1.14, indoor: true },
+  parking:      { fov: 67, vignette: 0.24, fogDensity: 0.0112, hemiInt: 0.86, dirInt: 0.62, exposure: 1.14, indoor: true },
+  subway:       { fov: 66, vignette: 0.24, fogDensity: 0.0112, hemiInt: 0.88, dirInt: 0.62, exposure: 1.14, indoor: true },
+  house:        { fov: 66, vignette: 0.24, fogDensity: 0.0115, hemiInt: 0.88, dirInt: 0.64, exposure: 1.14, indoor: true },
 };
 
 const tmpC = new THREE.Color();
